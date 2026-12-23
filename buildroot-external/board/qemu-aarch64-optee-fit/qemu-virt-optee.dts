@@ -29,7 +29,7 @@
 
 	chosen {
 		stdout-path = &uart0;
-		bootargs = "console=ttyAMA0 root=PARTUUID=51454d55-02 rootfstype=ext4 rootwait";
+		bootargs = "console=ttyAMA0 earlycon root=PARTUUID=51454d55-02 rootfstype=ext4 rootwait";
 	};
 
 	memory@40000000 {

@@ -5,7 +5,7 @@
 # the OP-TEE variant TF-A adds PSCI and OP-TEE adds its own nodes and memory
 # reservations. No patching is needed.
 
-setenv bootargs "console=ttyAMA0 root=PARTUUID=51454d55-02 rootfstype=ext4 rootwait"
+setenv bootargs "console=ttyAMA0 earlycon root=PARTUUID=51454d55-02 rootfstype=ext4 rootwait"
 
 # Not U-Boot's default ${kernel_addr_r} (0x40400000): a kernel there can reach
 # OP-TEE's shared memory at 0x42000000 (2 MiB).

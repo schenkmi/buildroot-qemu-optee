@@ -1,0 +1,2 @@
+# Timestamps in front of the kernel messages.
+CONFIG_PRINTK_TIME=y

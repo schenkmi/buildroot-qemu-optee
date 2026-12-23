@@ -1,0 +1,2 @@
+name: QEMU_OPTEE
+desc: QEMU aarch64 virt machine with TF-A, OP-TEE, U-Boot and mainline Linux 7.x

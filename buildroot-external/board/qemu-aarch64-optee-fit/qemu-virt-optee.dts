@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: GPL-2.0+
+/*
+ * QEMU "virt" machine with secure=on, GICv2, 4x Cortex-A53, 1 GiB RAM, running
+ * TF-A and OP-TEE.
+ *
+ * Used twice: as U-Boot's control device tree (the public key is added to that
+ * copy) and, signed, as the device tree for Linux. QEMU normally generates the
+ * device tree at run time, where nobody can sign it.
+ *
+ * It has to match the machine set up by board/qemu-aarch64/start-qemu.sh. To
+ * compare: qemu-system-aarch64 -M virt,secure=on,dumpdtb=virt.dtb \
+ *          -cpu cortex-a53 -smp 4 -m 1024
+ * Left out: virtio-mmio (all virtio devices are on PCI), GPIO, fw-cfg, flash
+ * and everything only the secure world may use.
+ */
+
+/dts-v1/;
+
+/ {
+	model = "linux,dummy-virt";
+	compatible = "linux,dummy-virt";
+	#address-cells = <2>;
+	#size-cells = <2>;
+	interrupt-parent = <&gic>;
+
+	aliases {
+		serial0 = &uart0;
+	};
+
+	chosen {
+		stdout-path = &uart0;
+		bootargs = "console=ttyAMA0 root=PARTUUID=51454d55-02 rootfstype=ext4 rootwait";
+	};
+
+	memory@40000000 {
+		device_type = "memory";
+		reg = <0x0 0x40000000 0x0 0x40000000>;
+	};
+
+	/*
+	 * TF-A and OP-TEE have their own secure RAM at 0x0e000000. Only OP-TEE's
+	 * static shared memory (CFG_SHMEM_START/SIZE) is in normal RAM.
+	 */
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		optee_shm@42000000 {
+			reg = <0x0 0x42000000 0x0 0x200000>;
+			no-map;
+		};
+	};
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		cpu@0 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a53";
+			reg = <0>;
+			enable-method = "psci";
+		};
+		cpu@1 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a53";
+			reg = <1>;
+			enable-method = "psci";
+		};
+		cpu@2 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a53";
+			reg = <2>;
+			enable-method = "psci";
+		};
+		cpu@3 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a53";
+			reg = <3>;
+			enable-method = "psci";
+		};
+	};
+
+	/* Provided by TF-A BL31. */
+	psci {
+		compatible = "arm,psci-1.0", "arm,psci-0.2";
+		method = "smc";
+	};
+
+	firmware {
+		optee {
+			compatible = "linaro,optee-tz";
+			method = "smc";
+			/* Asynchronous notifications: GIC interrupt 219
+			 * (CFG_CORE_ASYNC_NOTIF_GIC_INTID), SPI 187, edge. */
+			interrupts = <0 187 1>;
+		};
+	};
+
+	timer {
+		compatible = "arm,armv8-timer", "arm,armv7-timer";
+		interrupts = <1 13 0xf04>, <1 14 0xf04>, <1 11 0xf04>, <1 10 0xf04>;
+		always-on;
+	};
+
+	pmu {
+		compatible = "arm,armv8-pmuv3";
+		interrupts = <1 7 0xf04>;
+	};
+
+	apb_pclk: apb-pclk {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <24000000>;
+		clock-output-names = "clk24mhz";
+	};
+
+	gic: intc@8000000 {
+		compatible = "arm,cortex-a15-gic";
+		reg = <0x0 0x08000000 0x0 0x10000>,
+		      <0x0 0x08010000 0x0 0x10000>;
+		interrupt-controller;
+		#interrupt-cells = <3>;
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		v2m: v2m@8020000 {
+			compatible = "arm,gic-v2m-frame";
+			reg = <0x0 0x08020000 0x0 0x1000>;
+			msi-controller;
+		};
+	};
+
+	uart0: pl011@9000000 {
+		compatible = "arm,pl011", "arm,primecell";
+		reg = <0x0 0x09000000 0x0 0x1000>;
+		interrupts = <0 1 4>;
+		clocks = <&apb_pclk>, <&apb_pclk>;
+		clock-names = "uartclk", "apb_pclk";
+	};
+
+	pl031@9010000 {
+		compatible = "arm,pl031", "arm,primecell";
+		reg = <0x0 0x09010000 0x0 0x1000>;
+		interrupts = <0 2 4>;
+		clocks = <&apb_pclk>;
+		clock-names = "apb_pclk";
+	};
+
+	pcie@10000000 {
+		compatible = "pci-host-ecam-generic";
+		device_type = "pci";
+		reg = <0x40 0x10000000 0x0 0x10000000>;
+		#address-cells = <3>;
+		#size-cells = <2>;
+		bus-range = <0 0xff>;
+		linux,pci-domain = <0>;
+		dma-coherent;
+		ranges = <0x1000000 0x00 0x00000000 0x00 0x3eff0000 0x00 0x00010000>,
+			 <0x2000000 0x00 0x10000000 0x00 0x10000000 0x00 0x2eff0000>,
+			 <0x3000000 0x80 0x00000000 0x80 0x00000000 0x80 0x00000000>;
+		msi-map = <0 &v2m 0 0x10000>;
+		#interrupt-cells = <1>;
+		interrupt-map-mask = <0x1800 0 0 7>;
+		interrupt-map = <0x0000 0 0 1 &gic 0 0 0 3 4>,
+				<0x0000 0 0 2 &gic 0 0 0 4 4>,
+				<0x0000 0 0 3 &gic 0 0 0 5 4>,
+				<0x0000 0 0 4 &gic 0 0 0 6 4>,
+				<0x0800 0 0 1 &gic 0 0 0 4 4>,
+				<0x0800 0 0 2 &gic 0 0 0 5 4>,
+				<0x0800 0 0 3 &gic 0 0 0 6 4>,
+				<0x0800 0 0 4 &gic 0 0 0 3 4>,
+				<0x1000 0 0 1 &gic 0 0 0 5 4>,
+				<0x1000 0 0 2 &gic 0 0 0 6 4>,
+				<0x1000 0 0 3 &gic 0 0 0 3 4>,
+				<0x1000 0 0 4 &gic 0 0 0 4 4>,
+				<0x1800 0 0 1 &gic 0 0 0 6 4>,
+				<0x1800 0 0 2 &gic 0 0 0 3 4>,
+				<0x1800 0 0 3 &gic 0 0 0 4 4>,
+				<0x1800 0 0 4 &gic 0 0 0 5 4>;
+	};
+};

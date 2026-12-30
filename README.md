@@ -139,3 +139,97 @@ git commit -m "Update Buildroot to <version>" buildroot
 
 Then check that the patch in `board/qemu-aarch64-optee-fit/uboot-patches` still
 applies to the new U-Boot.
+
+## Git submodule
+
+### Add Buildroot 2026.11 as submodule
+```sh
+cd /work/buildroot-qemu-optee
+git submodule add https://github.com/buildroot/buildroot.git buildroot
+cd buildroot
+git checkout 2026.11
+```
+
+```sh
+cd ..
+git add .gitmodules external/buildroot
+git commit -m "Add Buildroot 2026.11 as submodule"
+```
+
+### Update Buildroot submodule to a newer version
+```sh
+cd /work/buildroot-qemu-optee/buildroot
+git fetch origin --tag
+git checkout 2026.11
+cd ..
+git commit -m "Update Buildroot submodule to 2026.11" buildroot
+```
+
+## Flash SD card
+```sh
+cd /work/buildroot-qemu-optee
+sudo umount /dev/sdX?*
+sudo dd if=buildroot-output-qemu-optee/images/sdcard.img of=/dev/sdX bs=1M conv=fdatasync status=progress
+```
+
+## Change git commit author
+```sh
+git config user.name "Michael Schenk"
+git config user.email "michaelschenk72@gmail.com"
+```
+```sh
+git commit --amend --reset-author --no-edit
+```
+
+
+## Docker
+
+### Build the Docker image
+```sh
+cd /work/buildroot-qemu-optee
+docker build -t buildroot-dev:latest .
+```
+
+### On OSX create a volume for the Docker container to share with the host
+```sh
+docker volume create buildroot-output
+```
+
+### Start the development container
+```sh
+docker run --rm -it \
+--name buildroot-dev \
+-v "$(pwd):/build" \
+buildroot-dev:latest
+```
+
+### Start the development container with a volume for the build output
+```sh
+docker run --rm -it \
+--name buildroot-dev \
+-v "$(pwd):/build" \
+-v buildroot-output:/build/output \
+buildroot-dev:latest
+```
+
+### List all images
+```sh
+docker image ls
+```
+
+### Clean up
+```sh
+docker stop buildroot-dev
+docker rm buildroot-dev
+docker rmi buildroot-dev:latest
+``` 
+
+## Misc
+
+### Tag a release
+```sh
+git tag -a V2.1.0 -m "update to buildroot 2026.11, TF v2.12, OP_TEE 4.9.0, U-Boot 2026.10 and Kernel 7.3.x with FIT signature verification"
+```
+git push --tags
+```sh
+

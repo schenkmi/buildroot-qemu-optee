@@ -209,6 +209,6 @@ docker rmi buildroot-dev:latest
 ## Release
 
 ```sh
-git tag -a V1.0.0 -m "update to buildroot 2026.11, TF v2.12, OP_TEE 4.9.0, U-Boot 2026.10 and Kernel 7.3.x with FIT signature verification"
+git tag -a V1.1.0 -m "added example for TA application to sign ECDSA key using the SDK"
 git push --tags
 ```

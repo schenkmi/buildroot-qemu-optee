@@ -17,12 +17,14 @@ Buildroot br2-external tree (`QEMU_OPTEE`) for the QEMU aarch64 `virt` machine.
 | TF-A | v2.12, platform `qemu` |
 | OP-TEE | 4.9.0, platform `vexpress-qemu_armv8a` |
 
-After cloning, fetch Buildroot with `git submodule update --init`.
+After cloning, fetch Buildroot with `git submodule update --init`. For a native
+build, install Buildroot's host dependencies (see `buildroot/README.md`); the
+Docker image below already includes them.
 
 ## Build and run
 
 ```sh
-cd /work/buildroot-qemu-optee
+cd /path/to/buildroot-qemu-optee
 v=optee    # uboot, optee or optee_fit
 
 # optee_fit only, once: create the signing key in ./keys
@@ -35,11 +37,11 @@ make -C buildroot O=$PWD/buildroot-output-qemu-$v
 buildroot-output-qemu-$v/images/start-qemu.sh
 ```
 
-Log in as `root`. **Quit QEMU with Ctrl-A X.** Extra QEMU options can be added to
+Log in as `root` (no password). **Quit QEMU with Ctrl-A X.** Extra QEMU options can be added to
 the command, e.g. `start-qemu.sh -s -S` to wait for gdb.
 
 The build includes QEMU itself. To use the one of your distribution instead,
-remove `BR2_PACKAGE_HOST_QEMU*` from the defconfig.
+remove `BR2_PACKAGE_HOST_QEMU` and `BR2_PACKAGE_HOST_QEMU_SYSTEM_MODE` from the defconfig.
 
 ## Consoles
 
@@ -49,6 +51,9 @@ remove `BR2_PACKAGE_HOST_QEMU*` from the defconfig.
 | Secure, `0x09040000` | `images/optee.log`: OP-TEE and trusted applications |
 
 ## Verify
+
+The `nproc` check applies to all variants; the PSCI, OP-TEE and `xtest` checks
+are for `optee` and `optee_fit` only.
 
 ```sh
 nproc                      # 4
@@ -99,6 +104,9 @@ Nobody can sign a device tree that QEMU generates at run time. So
 carries it together with the public key, and Linux gets it from the FIT image.
 U-Boot needs the patch in `uboot-patches/` for that.
 
+See `fit-signing.md` for a fuller explanation of the trust anchor and what
+signing does and does not protect.
+
 **It is fixed to 4 CPUs, 1 GiB RAM and PCI virtio devices.** If you change
 `-smp` or `-m`, or OP-TEE's `CFG_SHMEM_*` or
 `CFG_CORE_ASYNC_NOTIF_GIC_INTID`, change the `.dts` too.
@@ -114,6 +122,7 @@ Negative test:
 
 ```sh
 cd buildroot-output-qemu-optee_fit
+rm -rf /tmp/otherkey
 ../buildroot-external/board/qemu-aarch64-optee-fit/gen-key.sh /tmp/otherkey
 (cd build/fit && ../../host/bin/mkimage -f image.its -k /tmp/otherkey /tmp/fitImage.bad)
 host/bin/mcopy -o -i images/disk.img@@512 /tmp/fitImage.bad ::fitImage
@@ -126,7 +135,8 @@ restores the good image.
 ## Debugging
 
 - U-Boot prompt: press a key during the countdown. The FIT variant has none on
-  purpose; set `CONFIG_BOOTDELAY=3` in its `uboot-fit.fragment` temporarily.
+  purpose; set `CONFIG_BOOTDELAY=3` in its `uboot-fit.fragment` temporarily and
+  rebuild with `make uboot-dirclean arm-trusted-firmware-dirclean all`.
 - The EFI messages before `Booting bootflow ... with script` are harmless:
   U-Boot tries EFI first, then finds `boot.scr`.
 
@@ -140,68 +150,35 @@ git commit -m "Update Buildroot to <version>" buildroot
 Then check that the patch in `board/qemu-aarch64-optee-fit/uboot-patches` still
 applies to the new U-Boot.
 
-## Git submodule
-
-### Add Buildroot 2026.11 as submodule
-```sh
-cd /work/buildroot-qemu-optee
-git submodule add https://github.com/buildroot/buildroot.git buildroot
-cd buildroot
-git checkout 2026.11
-```
-
-```sh
-cd ..
-git add .gitmodules external/buildroot
-git commit -m "Add Buildroot 2026.11 as submodule"
-```
-
-### Update Buildroot submodule to a newer version
-```sh
-cd /work/buildroot-qemu-optee/buildroot
-git fetch origin --tag
-git checkout 2026.11
-cd ..
-git commit -m "Update Buildroot submodule to 2026.11" buildroot
-```
-
-## Flash SD card
-```sh
-cd /work/buildroot-qemu-optee
-sudo umount /dev/sdX?*
-sudo dd if=buildroot-output-qemu-optee/images/sdcard.img of=/dev/sdX bs=1M conv=fdatasync status=progress
-```
-
-## Change git commit author
-```sh
-git config user.name "Michael Schenk"
-git config user.email "michaelschenk72@gmail.com"
-```
-```sh
-git commit --amend --reset-author --no-edit
-```
-
-
 ## Docker
 
 ### Build the Docker image
+
 ```sh
-cd /work/buildroot-qemu-optee
+cd /path/to/buildroot-qemu-optee
 docker build -t buildroot-dev:latest .
 ```
 
-### On OSX create a volume for the Docker container to share with the host
-```sh
+Pass `--build-arg GIT_NAME=... --build-arg GIT_EMAIL=...` to set the git
+identity inside the container.
+
+h
 docker volume create buildroot-output
 ```
 
 ### Start the development container
+
 ```sh
 docker run --rm -it \
 --name buildroot-dev \
 -v "$(pwd):/build" \
 buildroot-dev:latest
 ```
+
+The repository is mounted at `/build`, so build output lands in
+`buildroot-output-qemu-*` on the host and no separate volume is needed.
+Run `git submodule update --init` inside the container once, if `buildroot/` is
+empty.
 
 ### Start the development container with a volume for the build output
 ```sh
@@ -212,24 +189,17 @@ docker run --rm -it \
 buildroot-dev:latest
 ```
 
-### List all images
-```sh
-docker image ls
-```
-
 ### Clean up
+
 ```sh
-docker stop buildroot-dev
-docker rm buildroot-dev
 docker rmi buildroot-dev:latest
-``` 
-
-## Misc
-
-### Tag a release
-```sh
-git tag -a V2.1.0 -m "update to buildroot 2026.11, TF v2.12, OP_TEE 4.9.0, U-Boot 2026.10 and Kernel 7.3.x with FIT signature verification"
 ```
-git push --tags
-```sh
 
+`--rm` removes the container when it exits.
+
+## Release
+
+```sh
+git tag -a V1.0.0 -m "update to buildroot 2026.11, TF v2.12, OP_TEE 4.9.0, U-Boot 2026.10 and Kernel 7.3.x with FIT signature verification"
+git push --tags
+```

@@ -43,6 +43,15 @@ the command, e.g. `start-qemu.sh -s -S` to wait for gdb.
 The build includes QEMU itself. To use the one of your distribution instead,
 remove `BR2_PACKAGE_HOST_QEMU` and `BR2_PACKAGE_HOST_QEMU_SYSTEM_MODE` from the defconfig.
 
+## Build SDK
+
+```sh
+cd /path/to/buildroot-qemu-optee
+v=optee    # uboot, optee or optee_fit
+
+make -C buildroot O=$PWD/buildroot-output-qemu-$v sdk
+```
+
 ## Consoles
 
 | UART | Output |

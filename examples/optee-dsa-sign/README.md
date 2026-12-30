@@ -25,10 +25,13 @@ use ECDSA: FIPS 186-5 no longer approves DSA for creating signatures.
 Once, and again after a change of OP-TEE:
 
 ```sh
-make -C ../buildroot-output-qemu-optee sdk
+cd /path/to/buildroot-qemu-optee
+v=optee    # uboot, optee or optee_fit
+
+make -C buildroot O=$PWD/buildroot-output-qemu-$v sdk
 mkdir -p ~/sdk
 tar -C ~/sdk --strip-components=1 -xzf \
-    ../buildroot-output-qemu-optee/images/aarch64-buildroot-linux-gnu_sdk-buildroot.tar.gz
+    buildroot-output-qemu-$v/images/aarch64-buildroot-linux-gnu_sdk-buildroot.tar.gz
 ~/sdk/relocate-sdk.sh
 ```
 
@@ -38,6 +41,7 @@ The SDK holds the compiler, `libteec`, the TA development kit
 ## Build
 
 ```sh
+cd examples/optee-dsa-sign
 make disk
 ```
 
@@ -49,7 +53,7 @@ files as a tar archive, for QEMU.
 ## Run in QEMU
 
 ```sh
-../buildroot-output-qemu-optee/images/start-qemu.sh \
+../../buildroot-output-qemu-$v/images/start-qemu.sh \
     -drive file=$PWD/out/transfer.img,if=none,format=raw,id=app -device virtio-blk-pci,drive=app
 ```
 

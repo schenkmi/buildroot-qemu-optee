@@ -8,7 +8,7 @@ TA_UUID := d0f9dd8e-58ed-41d2-87f3-68a8b96e5f09
 SDK ?= $(HOME)/sdk
 
 ifeq ($(filter clean,$(MAKECMDGOALS)),)
-ifeq ($(wildcard $(SDK)/relocate-sdk.sh),)
+ifeq ($(wildcard $(SDK)/*/sysroot/lib/optee/export-ta_arm64/mk/ta_dev_kit.mk),)
 $(error No Buildroot SDK in $(SDK), see README.md or set SDK=...)
 endif
 endif
